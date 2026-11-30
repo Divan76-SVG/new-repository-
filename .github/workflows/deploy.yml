@@ -30,18 +30,18 @@ jobs:
 
       - name: Deploy with Docker Compose
         run: |
-          docker-compose down
-          docker-compose up -d --build
+          docker compose down
+          docker compose up -d --build
           sleep 20
-          docker-compose ps
+          docker compose ps
 
       - name: Verify containers running
         run: |
-          if docker-compose ps | grep -q "Up"; then
+          if docker compose ps | grep -q "Up"; then
             echo "✓ Все контейнеры запущены и работают (running)"
           else
             echo "✗ Ошибка: контейнеры не запустились"
-            docker-compose logs
+            docker compose logs
             exit 1
           fi
 
@@ -52,7 +52,7 @@ jobs:
           echo "✓ Приложение работает, связь с БД есть"
 
           echo "2. Сравнение данных БД и веб-интерфейса..."
-          DB_COUNT=$(docker-compose exec -T db psql -U ${{ secrets.DB_USER }} -d ${{ secrets.DB_NAME }} -t -c "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname != 'pg_catalog' AND schemaname != 'information_schema';" | tr -d ' ')
+          DB_COUNT=$(docker compose exec -T db psql -U ${{ secrets.DB_USER }} -d ${{ secrets.DB_NAME }} -t -c "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname != 'pg_catalog' AND schemaname != 'information_schema';" | tr -d ' ')
           WEB_COUNT=$(curl -s http://localhost:${{ secrets.APP_PORT }}/api/items/count | grep -o '[0-9]*')
           
           echo "Данные из БД: $DB_COUNT"
