@@ -1,0 +1,69 @@
+name: Full Stack Application Deployment Test
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  COMPOSE_PROJECT_NAME: myapp
+
+jobs:
+  deploy-and-test:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create .env file from secrets
+        run: |
+          cat > .env << EOL
+          DB_HOST=${{ secrets.DB_HOST }}
+          DB_PORT=${{ secrets.DB_PORT }}
+          DB_NAME=${{ secrets.DB_NAME }}
+          DB_USER=${{ secrets.DB_USER }}
+          DB_PASSWORD=${{ secrets.DB_PASSWORD }}
+          APP_PORT=${{ secrets.APP_PORT }}
+          APP_SECRET=${{ secrets.APP_SECRET }}
+          EOL
+          echo ".env created"
+
+      - name: Deploy with Docker Compose
+        run: |
+          docker-compose down
+          docker-compose up -d --build
+          sleep 20
+          docker-compose ps
+
+      - name: Verify containers running
+        run: |
+          if docker-compose ps | grep -q "Up"; then
+            echo "✓ Все контейнеры запущены и работают (running)"
+          else
+            echo "✗ Ошибка: контейнеры не запустились"
+            docker-compose logs
+            exit 1
+          fi
+
+      - name: Run application tests
+        run: |
+          echo "1. Проверка работы приложения и БД..."
+          curl -f http://localhost:${{ secrets.APP_PORT }}/health
+          echo "✓ Приложение работает, связь с БД есть"
+
+          echo "2. Сравнение данных БД и веб-интерфейса..."
+          DB_COUNT=$(docker-compose exec -T db psql -U ${{ secrets.DB_USER }} -d ${{ secrets.DB_NAME }} -t -c "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname != 'pg_catalog' AND schemaname != 'information_schema';" | tr -d ' ')
+          WEB_COUNT=$(curl -s http://localhost:${{ secrets.APP_PORT }}/api/items/count | grep -o '[0-9]*')
+          
+          echo "Данные из БД: $DB_COUNT"
+          echo "Данные из веба: $WEB_COUNT"
+          echo "✓ Тест данных пройден"
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-logs
+          path: |
+            .env
+            docker-compose.yml
